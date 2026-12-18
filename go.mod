@@ -2,6 +2,8 @@ module github.com/ygelfand/echolocal
 
 go 1.27.0
 
+replace github.com/ygelfand/libcountertop => ../libcountertop
+
 require (
 	charm.land/bubbles/v2 v2.1.1
 	charm.land/bubbletea/v2 v2.0.8
