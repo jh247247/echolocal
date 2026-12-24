@@ -1,7 +1,10 @@
 package detect
 
 import (
+	"bytes"
+	"encoding/base64"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -9,6 +12,52 @@ import (
 	"github.com/ygelfand/echolocal/internal/hardware/mic"
 	"github.com/ygelfand/libcountertop/pkg/inference/wake"
 )
+
+func TestWakeClipAudio(t *testing.T) {
+	c := newWakeClips(filepath.Join(t.TempDir(), "clips"), mic.New())
+	c.set(true)
+	name := "wake-20260101T111600.123Z-s1-first-p0.8100-c0.6000.wav"
+	if err := c.save("wake", name, make([]int16, 4*mic.Rate)); err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(filepath.Join(c.dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := c.page(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := p.Clips[0].ID
+	c.mistaken(wake.Detection{At: p.Clips[0].At, Slot: 0})
+	var got []byte
+	for i := range 4 {
+		a, err := c.audio(id, i)
+		if err != nil || a.ID != id || a.Pages != 4 || a.Page != i || a.MIME != "audio/wav" {
+			t.Fatal(i, err)
+		}
+		part, err := base64.StdEncoding.DecodeString(a.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, part...)
+	}
+	if !bytes.Equal(want, got) {
+		t.Fatal("audio changed across pages")
+	}
+	for _, page := range []int{-1, 4} {
+		if _, err := c.audio(id, page); err == nil {
+			t.Fatal("accepted invalid page")
+		}
+	}
+	if _, err := c.audio("../"+name, 0); err == nil {
+		t.Fatal("accepted a path")
+	}
+	c.set(false)
+	if _, err := c.audio(id, 0); err == nil {
+		t.Fatal("returned audio while disabled")
+	}
+}
 
 func TestWakeMetadata(t *testing.T) {
 	c := newWakeClips(filepath.Join(t.TempDir(), "clips"), mic.New())

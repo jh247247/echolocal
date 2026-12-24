@@ -1,6 +1,7 @@
 package detect
 
 import (
+	"encoding/base64"
 	"fmt"
 	"log/slog"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	esphome "github.com/ygelfand/go-esphome-device"
+	"github.com/ygelfand/libcountertop/pkg/assistant/recordings"
 	"github.com/ygelfand/libcountertop/pkg/inference/wake"
 )
 
@@ -42,7 +44,61 @@ func (d *Detect) Actions() []*esphome.Action {
 		Name: "wake_clips", Description: "List local wake scores, times and outcomes. No audio or transcripts.", Answers: true,
 		Args: []esphome.Arg{{Name: "page", Type: esphome.ArgInt, Description: "Zero-based page, newest first.", Example: "0"}},
 		Run:  func(call esphome.Call) (any, error) { return d.clips.page(call.Int("page")) },
+	}, {
+		Name: "wake_clip_audio", Description: "Read one page of a kept wake clip, not a voice request.", Answers: true,
+		Args: []esphome.Arg{
+			{Name: "id", Type: esphome.ArgString, Description: "Clip ID from wake_clips."},
+			{Name: "page", Type: esphome.ArgInt, Description: "Zero-based WAV page.", Example: "0"},
+		},
+		Run: func(call esphome.Call) (any, error) { return d.clips.audio(call.String("id"), call.Int("page")) },
 	}}
+}
+
+func (c *wakeClips) audio(id string, page int) (*recordings.Answer, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.keep.Get() {
+		return nil, fmt.Errorf("wake clip storage is off")
+	}
+	files, err := os.ReadDir(c.dir)
+	if err != nil {
+		return nil, err
+	}
+	// The ID survives a late mistake label. Never use caller input as a path.
+	var path string
+	for _, f := range files {
+		m := clipName.FindStringSubmatch(f.Name())
+		if m != nil && f.Type().IsRegular() && m[2]+"-"+m[3] == id {
+			if path != "" {
+				return nil, fmt.Errorf("ambiguous wake clip")
+			}
+			path = filepath.Join(c.dir, f.Name())
+		}
+	}
+	if path == "" {
+		return nil, fmt.Errorf("unknown wake clip")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	size := int(info.Size())
+	pages := (size + recordings.Page - 1) / recordings.Page
+	if page < 0 || page >= pages {
+		return nil, fmt.Errorf("invalid wake audio page")
+	}
+	offset := page * recordings.Page
+	data := make([]byte, min(size-offset, recordings.Page))
+	if _, err := f.ReadAt(data, int64(offset)); err != nil {
+		return nil, err
+	}
+	return &recordings.Answer{Version: 1, ID: id, Page: page, Pages: pages, MIME: "audio/wav",
+		Data: base64.StdEncoding.EncodeToString(data)}, nil
 }
 
 // Keep the wake prefix so silent wakes still share the same retention limit.
