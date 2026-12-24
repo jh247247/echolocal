@@ -94,6 +94,7 @@ func newDetect() *Detect {
 	d.clips = newWakeClips(layout.StateDir+"/wake-clips", mic.Get())
 	mute.Get().Changed.Listen(func(bool) { d.clips.since.Store(d.clips.source.Mark()) })
 	e.OnCandidate = d.clips.observe
+	voice.Get().Turn().Mistaken.Listen(d.clips.mistaken)
 	reload := func() {
 		wake.Lib().Reload()
 		if err := e.Load(); err != nil {

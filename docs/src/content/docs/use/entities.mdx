@@ -69,9 +69,13 @@ Each assistant has its own set, on its own sub-device. `N` is 1 or 2.
 | `number.<device>_assistant_N_recordings_kept` | Recordings kept | Keep the last N requests' audio, for the `recordings` action and the card's Activity tab | 0–10 | 0 |
 | `switch.<device>_microphone_keep_wake_clips` | Keep wake clips | Save the four seconds before a wake or near miss locally. **Turning this off deletes the clips.** | on/off | off |
 | `sensor.<device>_microphone_wake_clips` | Wake clips | Wakes stored on the device, across both words | 0–100 | 0 |
-| `sensor.<device>_microphone_near_miss_clips` | Near miss clips | Peaks of at least 0.50 below the wake threshold, stored separately | 0–100 | 0 |
+| `sensor.<device>_microphone_near_miss_clips` | Near miss clips | Scores at or above 0.50 that fall short of the wake threshold | 0–100 | 0 |
 | `switch.<device>_assistant_N_recognized_voices_only` | Recognized voices only | Answer only voices [voice match](/features/voice/#voice-match) recognizes | On, Off | Off |
 | `switch.<device>_assistant_N_wake_the_screen` | Wake the screen | Close the screen saver and end night mode when this assistant starts. Echo Shows only | On, Off | Off |
+
+`esphome.<device>_wake_clips` lists local detections, newest first, in pages of 50 starting at `page: 0`.
+It returns the time, word, slot, score, threshold and outcome, not audio or transcripts. A `mistake`
+means Home Assistant recognised no speech after the wake. It is not proof of a false trigger.
 
 The wake word and the Assist pipeline are picked with Home Assistant's own selects on the same
 device.

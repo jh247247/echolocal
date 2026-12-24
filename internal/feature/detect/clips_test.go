@@ -26,23 +26,26 @@ func TestLocalClips(t *testing.T) {
 	c := newWakeClips(dir, src)
 	d := wake.Detection{Slot: 1, Score: .5, Cutoff: .7}
 	src.Add(make([]int16, 5*mic.Rate))
-	c.candidate(d, "second", time.Now())
+	d.At = time.Now()
+	c.candidate(d, "second")
 	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("stored audio without opt-in")
 	}
 	c.set(true)
 	synctest.Test(t, func(t *testing.T) {
-		c.candidate(d, "second", time.Now())
+		d.At = time.Now()
+		c.candidate(d, "second")
 		src.Add(make([]int16, 4*mic.Rate-1))
 		src.Add([]int16{123})
 		peak := time.Now()
 		time.Sleep(800 * time.Millisecond)
 		src.Add(make([]int16, mic.Rate*8/10))
-		c.candidate(d, "second", peak)
-		c.candidate(wake.Detection{Score: .8, Cutoff: .6}, "first", time.Now())
-		c.candidate(d, "../invalid", time.Now())
+		d.At = peak
+		c.candidate(d, "second")
+		c.candidate(wake.Detection{At: time.Now(), Score: .8, Cutoff: .6}, "first")
+		c.candidate(d, "../invalid")
 		synctest.Wait()
-		c.candidate(wake.Detection{Slot: 100, Score: .9, Cutoff: .8}, "stop", time.Now())
+		c.candidate(wake.Detection{At: time.Now(), Slot: 100, Score: .9, Cutoff: .8}, "stop")
 		synctest.Wait()
 		if c.wakes.Get() != 1 || c.misses.Get() != 1 {
 			t.Fatalf("wakes %v, misses %v", c.wakes.Get(), c.misses.Get())

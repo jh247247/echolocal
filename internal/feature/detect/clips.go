@@ -88,7 +88,7 @@ func (c *wakeClips) set(on bool) {
 	}
 }
 
-func (c *wakeClips) candidate(d wake.Detection, model string, at time.Time) {
+func (c *wakeClips) candidate(d wake.Detection, model string) {
 	if !c.keep.Get() {
 		return
 	}
@@ -100,7 +100,7 @@ func (c *wakeClips) candidate(d wake.Detection, model string, at time.Time) {
 		return
 	}
 	since := c.since.Load()
-	pcm, err := c.source.WakeWindow(at, 4*time.Second, since)
+	pcm, err := c.source.WakeWindow(d.At, 4*time.Second, since)
 	if errors.Is(err, capture.ErrGone) {
 		return
 	}
@@ -113,7 +113,7 @@ func (c *wakeClips) candidate(d wake.Detection, model string, at time.Time) {
 		kind = "nearmiss"
 	}
 	name := fmt.Sprintf("%s-%s-s%d-%s-p%.4f-c%.4f.wav", kind,
-		at.UTC().Format("20060102T150405.000Z"), d.Slot+1, model, d.Score, d.Cutoff)
+		d.At.UTC().Format(clipTime), d.Slot+1, model, d.Score, d.Cutoff)
 	safe.Go("wake clip", func() {
 		c.mu.Lock()
 		defer c.mu.Unlock()
@@ -174,7 +174,7 @@ func (c *wakeClips) count(files []os.DirEntry) {
 	c.misses.Set(misses)
 }
 
-func (c *wakeClips) observe(d wake.Detection, model string, at time.Time) {
+func (c *wakeClips) observe(d wake.Detection, model string) {
 	if !c.keep.Get() {
 		return
 	}
@@ -183,5 +183,5 @@ func (c *wakeClips) observe(d wake.Detection, model string, at time.Time) {
 		c.since.Store(c.source.Mark())
 		return
 	}
-	c.candidate(d, model, at)
+	c.candidate(d, model)
 }
