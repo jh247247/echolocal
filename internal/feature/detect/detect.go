@@ -18,6 +18,7 @@ import (
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/diag"
+	"github.com/ygelfand/echolocal/internal/feature/mute"
 	"github.com/ygelfand/echolocal/internal/feature/voice"
 	"github.com/ygelfand/echolocal/internal/feature/wakeword"
 	"github.com/ygelfand/echolocal/internal/hardware/led"
@@ -35,6 +36,7 @@ func init() {
 type Detect struct {
 	*detect.Engine
 	busy   *wakeBusy
+	clips  *wakeClips
 	stop   *detect.StopWord
 	pryon  *detect.PryonSwitch
 	gemini *detect.GeminiSwitch
@@ -89,6 +91,9 @@ func newDetect() *Detect {
 		}
 	}
 	d := &Detect{Engine: e, busy: newWakeBusy(led.Get().Busy(), e.Ready)}
+	d.clips = newWakeClips(layout.StateDir+"/wake-clips", mic.Get())
+	mute.Get().Changed.Listen(func(bool) { d.clips.since.Store(d.clips.source.Mark()) })
+	e.OnCandidate = d.clips.observe
 	reload := func() {
 		wake.Lib().Reload()
 		if err := e.Load(); err != nil {
@@ -136,7 +141,7 @@ func newDetect() *Detect {
 }
 
 func (d *Detect) Entities() []esphome.Entity {
-	out := []esphome.Entity{d.stop.Entity}
+	out := []esphome.Entity{d.stop.Entity, d.clips.keep, d.clips.wakes, d.clips.misses}
 	out = append(out, d.pryon.Controls().Entities()...)
 	return append(out, d.gemini.Controls().Entities()...)
 }

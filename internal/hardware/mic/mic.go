@@ -51,10 +51,11 @@ type Source struct {
 	devMu   sync.Mutex
 	pcm     stream
 
-	mu        sync.Mutex
-	listeners map[int]*listener
-	raw       map[int]chan []byte
-	next      int
+	mu             sync.Mutex
+	listeners      map[int]*listener
+	privateThrough int64
+	raw            map[int]chan []byte
+	next           int
 
 	dropped atomic.Uint64
 
@@ -255,6 +256,9 @@ func (s *Source) listen(name string, unleveled bool) (<-chan []int16, func()) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if was, ok := s.listeners[id]; ok {
+			if !was.unleveled && was.name != "wake" {
+				s.privateThrough = s.Mark()
+			}
 			delete(s.listeners, id)
 			close(was.ch)
 			if lost := was.dropped - was.told; lost > 0 {
@@ -262,6 +266,22 @@ func (s *Source) listen(name string, unleveled bool) (<-chan []int16, func()) {
 			}
 		}
 	}
+}
+
+// WakeWindow excludes audio shared with a request, call, broadcast or camera.
+func (s *Source) WakeWindow(at time.Time, span time.Duration, since int64) ([]int16, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, l := range s.listeners {
+		if !l.unleveled && l.name != "wake" {
+			return nil, capture.ErrGone
+		}
+	}
+	end := s.MarkBefore(time.Since(at))
+	if end-max(since, s.privateThrough) < int64(span)*Rate/int64(time.Second) {
+		return nil, capture.ErrGone
+	}
+	return s.Window(end, span, 0)
 }
 
 func (s *Source) ListenRaw() (<-chan []byte, func()) {
