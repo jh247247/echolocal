@@ -235,6 +235,11 @@ type listener struct {
 	unleveled bool
 }
 
+// Local wake and speech detection stay subscribed even while the device is idle.
+func (l *listener) private() bool {
+	return !l.unleveled && l.name != "wake" && l.name != "speech"
+}
+
 func (s *Source) Listen(name string) (<-chan []int16, func()) { return s.listen(name, false) }
 
 func (s *Source) ListenUnleveled(
@@ -256,7 +261,7 @@ func (s *Source) listen(name string, unleveled bool) (<-chan []int16, func()) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if was, ok := s.listeners[id]; ok {
-			if !was.unleveled && was.name != "wake" {
+			if was.private() {
 				s.privateThrough = s.Mark()
 			}
 			delete(s.listeners, id)
@@ -273,7 +278,7 @@ func (s *Source) WakeWindow(at time.Time, span time.Duration, since int64) ([]in
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, l := range s.listeners {
-		if !l.unleveled && l.name != "wake" {
+		if l.private() {
 			return nil, capture.ErrGone
 		}
 	}

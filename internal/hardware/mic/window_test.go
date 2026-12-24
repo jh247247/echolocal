@@ -12,6 +12,10 @@ func TestWakeWindowExcludesPrivateAudio(t *testing.T) {
 	s := &Source{History: capture.NewHistory(Rate, 5*time.Second), listeners: map[int]*listener{}}
 	_, stop := s.Listen("wake")
 	defer stop()
+	_, stopSpeech := s.Listen("speech")
+	defer stopSpeech()
+	_, stopVisuals := s.ListenUnleveled("visuals")
+	defer stopVisuals()
 	for _, name := range []string{"turn", "broadcast", "call", "rtsp", "doorbell"} {
 		_, end := s.Listen(name)
 		s.Add(make([]int16, 5*Rate))

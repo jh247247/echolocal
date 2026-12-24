@@ -11,7 +11,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/ygelfand/libcountertop/pkg/audio/capture"
 	"github.com/ygelfand/libcountertop/pkg/inference/wake"
 
 	"github.com/ygelfand/echolocal/internal/hardware/mic"
@@ -19,7 +18,11 @@ import (
 
 func TestLocalClips(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "clips")
-	src := &mic.Source{History: capture.NewHistory(mic.Rate, 5*time.Second)}
+	src := mic.New()
+	_, stopWake := src.Listen("wake")
+	defer stopWake()
+	_, stopSpeech := src.Listen("speech")
+	defer stopSpeech()
 	c := newWakeClips(dir, src)
 	d := wake.Detection{Slot: 1, Score: .5, Cutoff: .7}
 	src.Add(make([]int16, 5*mic.Rate))
